@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   Users,
   Plus,
-  X,
   MagnifyingGlass,
   Chats,
 } from '@phosphor-icons/react';
@@ -29,7 +28,7 @@ export const DirectMessagesSidebar: React.FC<DirectMessagesSidebarProps> = ({
   onSelectFriends,
   onSelectConversation,
   onOpenNewDm,
-  onRemoveConversation,
+  onRemoveConversation: _onRemoveConversation,
   onlineFriendsCount = 0,
 }) => {
   const [filterQuery] = useState('');
