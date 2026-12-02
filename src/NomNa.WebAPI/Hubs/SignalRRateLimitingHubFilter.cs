@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using NomNa.Application.Common.Interfaces;
+using NomNa.Shared.Observability;
 
 namespace NomNa.WebAPI.Hubs;
 
@@ -74,6 +75,7 @@ public class SignalRRateLimitingHubFilter : IHubFilter
 
         if (isRateExceeded)
         {
+            NomNaTelemetry.RecordSignalRInvocation(methodName, allowed: false);
             _logger.LogWarning(
                 "SignalR rate limit exceeded by {PartitionKey} calling method {Method} (Limit: {Limit} per {Window}s)",
                 partitionKey,
@@ -84,6 +86,7 @@ public class SignalRRateLimitingHubFilter : IHubFilter
             throw new HubException($"Rate limit exceeded for '{methodName}'. Please wait before trying again.");
         }
 
+        NomNaTelemetry.RecordSignalRInvocation(methodName, allowed: true);
         return await next(invocationContext);
     }
 }

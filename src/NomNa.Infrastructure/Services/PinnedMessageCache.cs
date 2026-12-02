@@ -2,6 +2,7 @@ using Microsoft.Extensions.Caching.Memory;
 using NomNa.Application.Common.Interfaces;
 using NomNa.Application.Common.Models;
 using NomNa.Application.Features.Messages.DTOs;
+using NomNa.Shared.Observability;
 
 namespace NomNa.Infrastructure.Services;
 
@@ -21,7 +22,9 @@ public class PinnedMessageCache : IPinnedMessageCache
     public List<PinnedMessageDto>? Get(Guid channelId)
     {
         var cacheKey = GetCacheKey(channelId);
-        return _cache.TryGetValue<List<PinnedMessageDto>>(cacheKey, out var pins) ? pins : null;
+        var isHit = _cache.TryGetValue<List<PinnedMessageDto>>(cacheKey, out var pins);
+        NomNaTelemetry.RecordCacheLookup("pinned_messages", isHit && pins != null);
+        return isHit ? pins : null;
     }
 
     public void Set(Guid channelId, List<PinnedMessageDto> pinnedMessages)

@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: "NomNa"
+    orgId: 1
+    folder: "NomNa"
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

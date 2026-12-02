@@ -8,6 +8,7 @@ using NomNa.Application.Common.Interfaces;
 using NomNa.Domain.Enums;
 using NomNa.Shared.Constants;
 using NomNa.Shared.Models;
+using NomNa.Shared.Observability;
 
 namespace NomNa.WebAPI.Hubs;
 
@@ -77,6 +78,8 @@ public partial class ChatHub : Hub
     public override async Task OnConnectedAsync()
     {
         var userIdStr = Context.UserIdentifier;
+        Context.Items["MetricsConnectionCounted"] = true;
+        NomNaTelemetry.RecordSignalRConnectionOpened();
         _logger.LogInformation("Client connected: {ConnectionId} (User: {UserId})", Context.ConnectionId, userIdStr);
 
         if (Guid.TryParse(userIdStr, out var userId))
@@ -145,6 +148,10 @@ public partial class ChatHub : Hub
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
         var userIdStr = Context.UserIdentifier;
+        if (Context.Items.Remove("MetricsConnectionCounted"))
+        {
+            NomNaTelemetry.RecordSignalRConnectionClosed();
+        }
         _logger.LogInformation("Client disconnected: {ConnectionId} (User: {UserId})", Context.ConnectionId, userIdStr);
 
         if (Guid.TryParse(userIdStr, out var userId))

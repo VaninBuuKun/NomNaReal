@@ -5,13 +5,18 @@ using NomNa.Shared.Constants;
 using NomNa.WebAPI;
 using NomNa.WebAPI.Hubs;
 using NomNa.WebAPI.Middleware;
+using NomNa.WebAPI.Observability;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// 0. Structured Logging & OpenTelemetry
+builder.Host.UseNomNaSerilog();
 
 // 1. Clean Architecture - Add Layer Services
 builder.Services.AddApplicationServices();
 builder.Services.AddInfrastructureServices(builder.Configuration);
 builder.Services.AddWebAPIServices(builder.Configuration, builder.Environment);
+builder.Services.AddNomNaObservability(builder.Configuration, builder.Environment);
 
 // 2. Kestrel Server Configuration (File upload limits)
 builder.WebHost.ConfigureKestrel(options =>
@@ -33,7 +38,11 @@ using (var scope = app.Services.CreateScope())
 }
 
 // 6. Middleware Pipeline
+// Forwarded headers must run first so RemoteIpAddress and Request.Scheme are accurate behind Render/Nginx
+app.UseForwardedHeaders();
+app.UseMiddleware<CorrelationIdMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseNomNaRequestLogging();
 
 // Security Headers (OWASP recommendations)
 app.Use(async (context, next) =>
@@ -74,6 +83,7 @@ app.MapGet("/health/ready", async (ApplicationDbContext db, IServiceProvider sp)
 
 app.MapControllers();
 app.MapHub<ChatHub>(SignalRConstants.HubUrl);
+app.MapNomNaObservabilityEndpoints();
 app.MapFallbackToFile("index.html");
 
 app.Run();

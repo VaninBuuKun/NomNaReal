@@ -4,11 +4,13 @@ using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using NomNa.Application.Common.Helpers;
 using NomNa.Application.Common.Interfaces;
+using NomNa.Shared.Observability;
 using NomNa.WebAPI.Hubs;
 using NomNa.WebAPI.Services;
 
@@ -95,13 +97,31 @@ public static class DependencyInjection
                 }
             });
 
-        // SEC-04: Centralized Multi-Layer Rate Limiting & PBKDF2 Concurrency Bulkhead
+        // 3. Configure Reverse Proxy Forwarded Headers (Render, Cloudflare, Nginx)
+        services.Configure<ForwardedHeadersOptions>(options =>
+        {
+            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            options.KnownNetworks.Clear();
+            options.KnownProxies.Clear();
+            // Limit trusted rightmost proxy hops to prevent X-Forwarded-For spoofing against IP rate limiters
+            options.ForwardLimit = configuration.GetValue<int?>("ForwardedHeaders:ForwardLimit") ?? 1;
+        });
+
+        // 4. Configure Rate Limiting & PBKDF2 Concurrency Bulkhead
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
             options.OnRejected = async (context, token) =>
             {
+                var clientIp = context.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+                var path = context.HttpContext.Request.Path.Value ?? "/";
+
+                NomNaTelemetry.RecordHttpRateLimited(path);
+                var logger = context.HttpContext.RequestServices.GetService<ILoggerFactory>()?.CreateLogger("NomNa.RateLimiter");
+                logger?.LogWarning("HTTP rate limit exceeded for {ClientIp} on {Method} {Path}",
+                    clientIp, context.HttpContext.Request.Method, path);
+
                 context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
@@ -110,7 +130,8 @@ public static class DependencyInjection
                 await context.HttpContext.Response.WriteAsJsonAsync(new
                 {
                     code = "RateLimit.Exceeded",
-                    message = "Too many requests. Please wait before trying again."
+                    message = "Too many requests. Please wait before trying again.",
+                    correlationId = context.HttpContext.TraceIdentifier
                 }, cancellationToken: token);
             };
 
