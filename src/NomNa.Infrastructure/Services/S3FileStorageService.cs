@@ -42,30 +42,25 @@ public class S3FileStorageService : IFileStorageService
         var hasAwsKeys = !string.IsNullOrWhiteSpace(accessKey) && !string.IsNullOrWhiteSpace(secretKey);
         var hasCustomEndpoint = !string.IsNullOrWhiteSpace(_serviceUrl);
 
-        if (!string.IsNullOrWhiteSpace(_bucketName) && (hasAwsKeys || hasCustomEndpoint))
+        if (!string.IsNullOrWhiteSpace(_bucketName) && hasAwsKeys)
         {
             try
             {
+                Amazon.AWSConfigsS3.UseSignatureVersion4 = true;
                 var s3Config = new AmazonS3Config();
                 if (hasCustomEndpoint)
                 {
                     s3Config.ServiceURL = _serviceUrl;
                     s3Config.ForcePathStyle = forcePathStyle;
+                    s3Config.AuthenticationRegion = string.IsNullOrWhiteSpace(_region) ? "auto" : _region;
                 }
                 else
                 {
                     s3Config.RegionEndpoint = RegionEndpoint.GetBySystemName(_region);
                 }
 
-                if (hasAwsKeys)
-                {
-                    var credentials = new BasicAWSCredentials(accessKey, secretKey);
-                    _s3Client = new AmazonS3Client(credentials, s3Config);
-                }
-                else
-                {
-                    _s3Client = new AmazonS3Client(s3Config);
-                }
+                var credentials = new BasicAWSCredentials(accessKey, secretKey);
+                _s3Client = new AmazonS3Client(credentials, s3Config);
 
                 _logger.LogInformation("AWS S3 File Storage initialized successfully for bucket '{Bucket}' in region '{Region}'.", _bucketName, _region);
             }
@@ -256,15 +251,23 @@ public class S3FileStorageService : IFileStorageService
             ContentType = contentType
         };
 
-        var uploadUrl = _s3Client.GetPreSignedURL(presignRequest);
-        var publicUrl = !string.IsNullOrWhiteSpace(_publicBaseUrl)
-            ? $"{_publicBaseUrl.TrimEnd('/')}/{objectKey}"
-            : !string.IsNullOrWhiteSpace(_serviceUrl)
-                ? $"{_serviceUrl.TrimEnd('/')}/{_bucketName}/{objectKey}"
-                : $"https://{_bucketName}.s3.{_region}.amazonaws.com/{objectKey}";
+        try
+        {
+            var uploadUrl = _s3Client.GetPreSignedURL(presignRequest);
+            var publicUrl = !string.IsNullOrWhiteSpace(_publicBaseUrl)
+                ? $"{_publicBaseUrl.TrimEnd('/')}/{objectKey}"
+                : !string.IsNullOrWhiteSpace(_serviceUrl)
+                    ? $"{_serviceUrl.TrimEnd('/')}/{_bucketName}/{objectKey}"
+                    : $"https://{_bucketName}.s3.{_region}.amazonaws.com/{objectKey}";
 
-        return Task.FromResult<PresignedUploadResult?>(
-            new PresignedUploadResult(uploadUrl, publicUrl, objectKey, expiresAt));
+            return Task.FromResult<PresignedUploadResult?>(
+                new PresignedUploadResult(uploadUrl, publicUrl, objectKey, expiresAt));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to generate presigned upload URL for '{FileName}'. Falling back to standard upload.", safeFileName);
+            return Task.FromResult<PresignedUploadResult?>(null);
+        }
     }
 
     private static string? ExtractKeyFromUrl(string url, string bucketName)
