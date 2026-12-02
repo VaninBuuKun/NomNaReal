@@ -444,7 +444,7 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
     });
   };
 
-  const handleSend = async () => {
+  const handleSend = () => {
     const text = content.trim();
     const hasAttachments = pendingAttachments.length > 0;
     if ((!text && !hasAttachments) || sending || isTimedOut || !canSendMessages) return;
@@ -468,31 +468,30 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
     if (!text && readyAttachments.length === 0) return;
     if (slowmodeRemaining > 0) return;
 
-    setSending(true);
-    try {
-      await onSendMessage(text, readyAttachments, replyingToMessage?.id);
-      if (slowmodeSeconds > 0) {
-        setSlowmodeRemaining(slowmodeSeconds);
-      }
-      setContent("");
-      setConfirmedMentions(new Set());
-      onCancelReply();
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
-      }
-      setDismissedInputUrl(null);
-      if (channelId) {
-        clearDraft(channelId);
-      }
-      pendingAttachments.forEach((a) => {
-        if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
-      });
-      setPendingAttachments([]);
-      onStopTyping();
-      onSendSuccess?.();
-    } finally {
-      setSending(false);
+    const replyToId = replyingToMessage?.id;
+
+    // Clear composer immediately so optimistic UI feels instant like Discord
+    if (slowmodeSeconds > 0) {
+      setSlowmodeRemaining(slowmodeSeconds);
     }
+    setContent("");
+    setConfirmedMentions(new Set());
+    onCancelReply();
+    if (textareaRef.current) {
+      textareaRef.current.style.height = "auto";
+    }
+    setDismissedInputUrl(null);
+    if (channelId) {
+      clearDraft(channelId);
+    }
+    pendingAttachments.forEach((a) => {
+      if (a.previewUrl) URL.revokeObjectURL(a.previewUrl);
+    });
+    setPendingAttachments([]);
+    onStopTyping();
+    onSendSuccess?.();
+
+    void onSendMessage(text, readyAttachments, replyToId);
   };
 
   const handleSendVoiceRecording = async (audioFile: File, duration: number, _waveform: number[]) => {
@@ -502,8 +501,14 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
       const res = await fileApi.uploadFile(audioFile, "attachments");
       const validDuration = Math.max(1, Math.round(duration));
       const urlWithDuration = `${res.url}${res.url.includes("?") ? "&" : "?"}duration=${validDuration}`;
+      const replyToId = replyingToMessage?.id;
 
-      await onSendMessage(
+      setIsRecordingVoice(false);
+      onCancelReply();
+      onStopTyping();
+      onSendSuccess?.();
+
+      void onSendMessage(
         "",
         [
           {
@@ -514,12 +519,8 @@ export const MessageComposer = forwardRef<MessageComposerHandle, MessageComposer
             type: "audio",
           },
         ],
-        replyingToMessage?.id
+        replyToId
       );
-      setIsRecordingVoice(false);
-      onCancelReply();
-      onStopTyping();
-      onSendSuccess?.();
     } catch (err) {
       console.error("Failed to upload voice message:", err);
       toast.error("Gửi tin nhắn thoại thất bại", "Không thể tải lên tệp âm thanh. Vui lòng thử lại!");

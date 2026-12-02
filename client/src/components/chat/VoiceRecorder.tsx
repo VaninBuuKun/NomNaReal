@@ -75,9 +75,19 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
   const rawSamplesRef = useRef<number[]>([]);
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Stop the recording duration interval immediately when pausing, sending, or unmounting
+  const stopRecordingTimer = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
 
   // Cleanup all audio resources and release microphone hardware
   const cleanupMedia = () => {
+    stopRecordingTimer();
     if (animFrameRef.current) {
       cancelAnimationFrame(animFrameRef.current);
       animFrameRef.current = null;
@@ -105,7 +115,6 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
 
   useEffect(() => {
     let isCancelled = false;
-    let timer: ReturnType<typeof setInterval> | null = null;
     rawSamplesRef.current = [];
     chunksRef.current = [];
 
@@ -194,7 +203,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
 
         // Increment duration timer using real wall clock time
         const startTime = Date.now();
-        timer = setInterval(() => {
+        timerRef.current = setInterval(() => {
           if (isCancelled) return;
           const elapsed = Math.floor((Date.now() - startTime) / 1000);
           setSeconds(elapsed);
@@ -223,12 +232,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
 
     return () => {
       isCancelled = true;
-      if (timer) clearInterval(timer);
+      stopRecordingTimer();
       cleanupMedia();
     };
   }, []);
 
   const handleStopAndReview = () => {
+    stopRecordingTimer();
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
       mediaRecorderRef.current.stop();
@@ -268,6 +278,7 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
   const handleSendRecording = async () => {
     if (recordingState === 'sending' || disabled) return;
 
+    stopRecordingTimer();
     setRecordingState('sending');
     if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
 
@@ -324,9 +335,13 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
 
       {/* 2. Recording Status & Live Waveform Indicator */}
       <div className="flex-1 flex items-center gap-3 min-w-0">
-        {/* Pulsating Recording Dot */}
+        {/* Recording Dot (only pulses while actively recording) */}
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="w-2.5 h-2.5 rounded-full bg-danger animate-pulse" />
+          <span
+            className={`w-2.5 h-2.5 rounded-full ${
+              recordingState === 'recording' ? 'bg-danger animate-pulse' : 'bg-accent-primary'
+            }`}
+          />
           <span className="text-xs font-mono font-bold text-text-primary tabular-nums">
             {recordingState === 'preview' ? formatTime(previewTime || seconds) : formatTime(seconds)}
           </span>
@@ -345,6 +360,10 @@ export const VoiceRecorder: React.FC<VoiceRecorderProps> = ({
                 }}
               />
             ))}
+          </div>
+        ) : recordingState === 'sending' ? (
+          <div className="flex-1 flex items-center gap-2">
+            <span className="text-xs text-text-muted italic">Đang gửi tin nhắn thoại...</span>
           </div>
         ) : (
           <div className="flex-1 flex items-center gap-2">

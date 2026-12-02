@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
 using NomNa.Application.Common.Interfaces;
+using NomNa.Shared.Observability;
 
 namespace NomNa.Infrastructure.Services;
 
@@ -114,7 +115,7 @@ public sealed class ChannelLastMessageCoalescer : BackgroundService, IChannelLas
         }
 
         const string sql = """
-            UPDATE "Channels" AS c
+            UPDATE "channels" AS c
             SET "LastMessageAt" = v.last_msg_at,
                 "LastMessageContent" = v.last_msg_content,
                 "LastMessageSenderId" = v.last_msg_sender_id
@@ -133,5 +134,7 @@ public sealed class ChannelLastMessageCoalescer : BackgroundService, IChannelLas
         };
 
         await ((DbContext)dbContext).Database.ExecuteSqlRawAsync(sql, parameters, cancellationToken);
+        NomNaTelemetry.RecordCoalescerFlush(batch.Count);
+        _logger.LogDebug("Flushed {ChannelCount} coalesced channel last-message updates.", batch.Count);
     }
 }

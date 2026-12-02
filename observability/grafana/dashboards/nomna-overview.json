@@ -1,0 +1,90 @@
+{
+  "title": "NomNa Production Observability",
+  "uid": "nomna-overview",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "5s",
+  "templating": {
+    "list": [
+      {
+        "name": "DS_PROMETHEUS",
+        "label": "Prometheus",
+        "type": "datasource",
+        "query": "prometheus",
+        "hide": 0
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Active SignalR Connections",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "sum(nomna_signalr_connections_active)", "refId": "A" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "HTTP Rate Limited (req/s)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "sum(rate(nomna_http_rate_limited_total[1m]))", "refId": "A" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Cache Hit Ratio (%)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "100 * sum(rate(nomna_cache_lookups_total{result=\"hit\"}[5m])) / clamp_min(sum(rate(nomna_cache_lookups_total[5m])), 1)", "refId": "A" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Coalesced Channel Flushes (/min)",
+      "type": "stat",
+      "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "sum(rate(nomna_coalescer_channels_flushed_total[1m])) * 60", "refId": "A" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "MediatR Request Rate by Outcome",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "sum by (request, outcome) (rate(nomna_mediatr_requests_total[1m]))", "legendFormat": "{{request}} ({{outcome}})", "refId": "A" }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "MediatR Request P95 Duration (ms)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "histogram_quantile(0.95, sum by (le, request) (rate(nomna_mediatr_request_duration_milliseconds_bucket[1m])))", "legendFormat": "p95 {{request}}", "refId": "A" }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "SignalR Invocations by Method",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 12 },
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "targets": [
+        { "expr": "sum by (method, allowed) (rate(nomna_signalr_invocations_total[1m]))", "legendFormat": "{{method}} (allowed={{allowed}})", "refId": "A" }
+      ]
+    }
+  ]
+}

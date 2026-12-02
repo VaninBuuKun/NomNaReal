@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using NomNa.Application.Common.Interfaces;
 using NomNa.Application.Common.Models;
+using NomNa.Shared.Observability;
 
 namespace NomNa.Infrastructure.Services;
 
@@ -31,9 +32,11 @@ public class UserProfileCache : IUserProfileCache
         // PERF-08: Zero-allocation synchronous return on cache hit (>99% of requests)
         if (_cache.TryGetValue<UserProfileDto>(cacheKey, out var cached) && cached != null)
         {
+            NomNaTelemetry.RecordCacheLookup("user_profile", isHit: true);
             return new ValueTask<UserProfileDto?>(cached);
         }
 
+        NomNaTelemetry.RecordCacheLookup("user_profile", isHit: false);
         return new ValueTask<UserProfileDto?>(FetchAndCacheAsync(userId, cacheKey, cancellationToken));
     }
 
