@@ -1,0 +1,24 @@
+name: Keep Render Alive
+
+on:
+  schedule:
+    # Render Free Tier spins down after 15 minutes of inactivity
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    name: Ping /health endpoint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render service
+        env:
+          APP_URL: ${{ vars.RENDER_APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "RENDER_APP_URL is not set in GitHub Repository Variables. Skipping."
+            exit 0
+          fi
+          TARGET="${APP_URL%/}/health"
+          echo "Pinging $TARGET..."
+          curl -fsS --max-time 60 "$TARGET" || echo "Ping failed or timed out (instance may be waking up)"

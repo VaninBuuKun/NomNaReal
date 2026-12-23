@@ -46,14 +46,16 @@ RUN npm run build
 # ============================================
 # Stage 3: Production Runtime
 # ============================================
-FROM mcr.microsoft.com/dotnet/aspnet:9.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
 WORKDIR /app
 
 # Install curl for Docker healthcheck and tzdata for timezone support
-RUN apk add --no-cache curl tzdata
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl tzdata \
+    && rm -rf /var/lib/apt/lists/*
 
 # Security: run as non-root user
-RUN adduser -D -u 10001 -s /sbin/nologin appuser
+RUN useradd -m -u 10001 -s /sbin/nologin appuser
 
 # Copy published backend artifacts
 COPY --from=backend-build /app .
@@ -69,6 +71,8 @@ USER appuser
 
 ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
+ENV DOTNET_GCHeapHardLimit=0x14000000
+ENV DOTNET_GCServer=0
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
